@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `C`       | Cambiar skin de la nave |
 
 ## Puntuación
 
@@ -46,3 +47,4 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: aparece aleatoriamente al destruir asteroides; al recogerlo duplica la velocidad de la nave por 5 segundos, con estela/ghost y brillo de velocidad
 - Asteroide especial **Estrella Fugaz**: cruza el campo a gran velocidad con estela dorada y desaparece a los 7 segundos; al destruirla otorga 150 puntos y suelta un power-up de velocidad garantizado
+- Skins de nave seleccionables con `C` (5 estilos), con guardado local en el navegador

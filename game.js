@@ -274,6 +274,7 @@ class Ship {
   drawTrail() {
     if (this.dead || this.speedBoost <= 0 || this.trail.length === 0) return;
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
+    const skin = getSkin();
 
     for (let i = 0; i < this.trail.length; i++) {
       const t = this.trail[i];
@@ -281,7 +282,7 @@ class Ship {
       ctx.save();
       ctx.translate(t.x, t.y);
       ctx.rotate(t.angle);
-      ctx.strokeStyle = `rgba(120, 220, 255, ${alpha.toFixed(3)})`;
+      ctx.strokeStyle = `${skin.trailColor}${alpha.toFixed(3)})`;
       ctx.lineWidth = 1.5;
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -301,15 +302,16 @@ class Ship {
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
     const boosting = this.speedBoost > 0;
+    const skin = getSkin();
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = boosting ? '#d8f7ff' : '#fff';
-    ctx.lineWidth   = 1.5;
+    ctx.strokeStyle = boosting ? skin.strokeBoost : skin.stroke;
+    ctx.lineWidth   = skin.lineWidth ?? 1.5;
     ctx.lineJoin    = 'round';
     if (boosting) {
-      ctx.shadowColor = '#7fdcff';
-      ctx.shadowBlur = 14;
+      ctx.shadowColor = skin.shadowColorBoost ?? '#7fdcff';
+      ctx.shadowBlur = skin.shadowBlurBoost ?? 14;
     }
 
     // Silueta clásica: triángulo con muesca trasera
@@ -327,7 +329,7 @@ class Ship {
       ctx.moveTo(-8, -4);
       ctx.lineTo(-8 - rand(boosting ? 12 : 6, boosting ? 24 : 14), 0);
       ctx.lineTo(-8,  4);
-      ctx.strokeStyle = boosting ? 'rgba(120, 220, 255, 0.95)' : 'rgba(255, 130, 0, 0.85)';
+      ctx.strokeStyle = boosting ? skin.thrustBoost : skin.thrustNormal;
       ctx.stroke();
     }
 
@@ -407,6 +409,85 @@ class PowerUp {
     ctx.fillText('V', 0, 1);
     ctx.restore();
   }
+}
+
+// ── Skins de la nave ─────────────────────────────────────────────────────────
+const SHIP_SKINS = [
+  {
+    name: 'Clasica',
+    stroke: '#fff',
+    strokeBoost: '#d8f7ff',
+    thrustNormal: 'rgba(255,130,0,0.85)',
+    thrustBoost: 'rgba(120,220,255,0.95)',
+    trailColor: 'rgba(120,220,255,',
+    shadowColorBoost: '#7fdcff',
+    shadowBlurBoost: 14,
+    lineWidth: 1.5,
+  },
+  {
+    name: 'Neon',
+    stroke: '#7df9ff',
+    strokeBoost: '#b8fff8',
+    thrustNormal: 'rgba(255,90,200,0.85)',
+    thrustBoost: 'rgba(125,249,255,0.95)',
+    trailColor: 'rgba(125,249,255,',
+    shadowColorBoost: '#7df9ff',
+    shadowBlurBoost: 18,
+    lineWidth: 1.6,
+  },
+  {
+    name: 'Matrix',
+    stroke: '#6dff6d',
+    strokeBoost: '#b7ffb7',
+    thrustNormal: 'rgba(120,255,140,0.85)',
+    thrustBoost: 'rgba(180,255,180,0.95)',
+    trailColor: 'rgba(120,255,140,',
+    shadowColorBoost: '#6dff6d',
+    shadowBlurBoost: 14,
+    lineWidth: 1.5,
+  },
+  {
+    name: 'Ambar',
+    stroke: '#ffd36b',
+    strokeBoost: '#fff0a8',
+    thrustNormal: 'rgba(255,160,60,0.85)',
+    thrustBoost: 'rgba(255,211,107,0.95)',
+    trailColor: 'rgba(255,179,71,',
+    shadowColorBoost: '#ffb347',
+    shadowBlurBoost: 16,
+    lineWidth: 1.7,
+  },
+  {
+    name: 'Magenta',
+    stroke: '#ff7ad9',
+    strokeBoost: '#ffd0f1',
+    thrustNormal: 'rgba(255,120,200,0.85)',
+    thrustBoost: 'rgba(255,170,230,0.95)',
+    trailColor: 'rgba(255,122,217,',
+    shadowColorBoost: '#ff7ad9',
+    shadowBlurBoost: 16,
+    lineWidth: 1.6,
+  },
+];
+
+let currentSkinIndex = 0;
+(function loadSkinFromStorage() {
+  try {
+    const raw = localStorage.getItem('asteroids_ship_skin');
+    if (raw === null) return;
+    const n = parseInt(raw, 10);
+    if (!Number.isNaN(n) && n >= 0 && n < SHIP_SKINS.length) currentSkinIndex = n;
+  } catch (e) {}
+})();
+
+function getSkin() {
+  return SHIP_SKINS[currentSkinIndex] || SHIP_SKINS[0];
+}
+
+function saveSkinToStorage() {
+  try {
+    localStorage.setItem('asteroids_ship_skin', String(currentSkinIndex));
+  } catch (e) {}
 }
 
 // ── Estado del juego ──────────────────────────────────────────────────────────
@@ -517,6 +598,12 @@ function update(dt) {
     return;
   }
 
+  // Cambiar skin (solo jugando)
+  if (pressed('KeyC')) {
+    currentSkinIndex = (currentSkinIndex + 1) % SHIP_SKINS.length;
+    saveSkinToStorage();
+  }
+
   // Disparar
   if (pressed('Space')) {
     bullets.push(...ship.tryShoot());
@@ -622,6 +709,13 @@ function drawHUD() {
     ctx.fillStyle = '#7fdcff';
     ctx.font = '14px monospace';
     ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, 14, 48);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`SKIN: ${getSkin().name}`, 14, 66);
+  } else {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff';
+    ctx.font = '14px monospace';
+    ctx.fillText(`SKIN: ${getSkin().name}`, 14, 48);
   }
 }
 
