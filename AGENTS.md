@@ -22,4 +22,4 @@
 - Asteroid sizing/scoring/speed are coupled via `RADII`, `SPEEDS`, `POINTS` indexed by `size` (1=small, 2=medium, 3=large).
 - Ship respawn grants temporary invincibility (`invincible` timer) and blink rendering; collisions are skipped while invincible.
 - UI text is Spanish (HUD/overlay/README). Keep new user-facing text consistent unless asked to change language.
-- `README.md` currently mentions power-ups / "estrella fugaz"; `game.js` does not implement them. Do not assume those features exist without adding code.
+- `README.md` y `game.js` incluyen el power-up de velocidad y el asteroide especial "estrella fugaz" (`ShootingStar`): rápido, temporal y con power-up garantizado al destruirlo. Mantén README y código sincronizados.

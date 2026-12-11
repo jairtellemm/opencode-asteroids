@@ -37,6 +37,7 @@ Luego visita `http://localhost:3000`.
 | Grande    | 20     |
 | Mediano   | 50     |
 | Pequeño   | 100    |
+| Estrella Fugaz | 150 |
 
 ## Características
 
@@ -44,3 +45,4 @@ Luego visita `http://localhost:3000`.
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: aparece aleatoriamente al destruir asteroides; al recogerlo duplica la velocidad de la nave por 5 segundos, con estela/ghost y brillo de velocidad
+- Asteroide especial **Estrella Fugaz**: cruza el campo a gran velocidad con estela dorada y desaparece a los 7 segundos; al destruirla otorga 150 puntos y suelta un power-up de velocidad garantizado

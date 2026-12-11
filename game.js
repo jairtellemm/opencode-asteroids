@@ -61,6 +61,7 @@ class Bullet {
 const RADII  = [0, 16, 30, 50];   // por tamaño 1, 2, 3
 const SPEEDS = [0, 85, 55, 32];   // velocidad base por tamaño
 const POINTS = [0, 100, 50, 20];  // puntos por tamaño
+const SAFE_DIST = 130;            // distancia mínima de spawn respecto a la nave
 
 class Asteroid {
   constructor(x, y, size = 3) {
@@ -68,6 +69,7 @@ class Asteroid {
     this.y    = y;
     this.size = size;
     this.radius = RADII[size];
+    this.points = POINTS[size];
     this.dead = false;
 
     const angle = rand(0, Math.PI * 2);
@@ -107,6 +109,84 @@ class Asteroid {
     ctx.rotate(this.rot);
     ctx.strokeStyle = '#fff';
     ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.verts[0][0], this.verts[0][1]);
+    for (let i = 1; i < this.verts.length; i++)
+      ctx.lineTo(this.verts[i][0], this.verts[i][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Estrella Fugaz (asteroide especial) ──────────────────────────────────────
+const STAR_SPEED = 240;  // px/s (vs. 85 del asteroide pequeño)
+const STAR_TTL   = 7;    // segundos antes de desvanecerse
+
+class ShootingStar extends Asteroid {
+  constructor(x, y) {
+    super(x, y, 1);
+    this.points = 150;
+
+    const angle = rand(0, Math.PI * 2);
+    this.vx = Math.cos(angle) * STAR_SPEED;
+    this.vy = Math.sin(angle) * STAR_SPEED;
+    this.rotSpeed = rand(-4, 4);
+
+    this.ttl = STAR_TTL;
+    this.expired = false;
+    this.trail = [];
+  }
+
+  update(dt) {
+    super.update(dt);
+
+    // Estela de cometa; se reinicia si el wrap toroidal produce un salto grande
+    const last = this.trail[this.trail.length - 1];
+    if (!last || Math.hypot(this.x - last.x, this.y - last.y) < 100) {
+      this.trail.push({ x: this.x, y: this.y });
+      if (this.trail.length > 14) this.trail.shift();
+    } else {
+      this.trail = [{ x: this.x, y: this.y }];
+    }
+
+    this.ttl -= dt;
+    if (this.ttl <= 0) {
+      this.dead = true;
+      this.expired = true;
+    }
+  }
+
+  draw() {
+    if (this.dead) return;
+    // Parpadeo en el último segundo y medio
+    if (this.ttl < 1.5 && Math.floor(this.ttl * 10) % 2 === 0) return;
+
+    // Estela
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < this.trail.length; i++) {
+      const p0 = this.trail[i - 1];
+      const p1 = this.trail[i];
+      const t  = i / this.trail.length;
+      ctx.strokeStyle = `rgba(255, 190, 70, ${(t * 0.45).toFixed(3)})`;
+      ctx.lineWidth   = 1 + t * 3;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Núcleo dorado con brillo
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+    ctx.shadowColor = '#ffb347';
+    ctx.shadowBlur  = 14;
+    ctx.strokeStyle = '#ffd36b';
+    ctx.lineWidth   = 1.8;
     ctx.lineJoin    = 'round';
     ctx.beginPath();
     ctx.moveTo(this.verts[0][0], this.verts[0][1]);
@@ -334,9 +414,9 @@ let ship, bullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let starTimer;  // cuenta atrás para la próxima Estrella Fugaz
 
 function spawnAsteroids(count) {
-  const SAFE_DIST = 130;
   for (let i = 0; i < count; i++) {
     let x, y;
     do {
@@ -345,6 +425,24 @@ function spawnAsteroids(count) {
     } while (Math.hypot(x - W / 2, y - H / 2) < SAFE_DIST);
     asteroids.push(new Asteroid(x, y, 3));
   }
+}
+
+function spawnShootingStar() {
+  let x, y, tries = 0;
+  do {
+    x = rand(0, W);
+    y = rand(0, H);
+  } while (Math.hypot(x - W / 2, y - H / 2) < SAFE_DIST && ++tries < 40);
+  asteroids.push(new ShootingStar(x, y));
+}
+
+// Aparición al iniciar nivel: probabilidad creciente con el nivel (35% → 75%)
+function maybeSpawnShootingStar() {
+  if (Math.random() < Math.min(0.25 + level * 0.1, 0.75)) {
+    spawnShootingStar();
+    return true;
+  }
+  return false;
 }
 
 function initGame() {
@@ -358,6 +456,7 @@ function initGame() {
   level  = 1;
   state  = 'playing';
   spawnAsteroids(4);
+  starTimer = maybeSpawnShootingStar() ? rand(20, 30) : rand(10, 16);
 }
 
 function nextLevel() {
@@ -367,10 +466,21 @@ function nextLevel() {
   powerUps  = [];
   ship.reset();
   spawnAsteroids(3 + level);
+  starTimer = maybeSpawnShootingStar() ? rand(20, 30) : rand(10, 16);
 }
 
 function explode(x, y, count = 8) {
   for (let i = 0; i < count; i++) particles.push(new Particle(x, y));
+}
+
+// Explosión tenue cuando una Estrella Fugaz se apaga sola
+function explodeExpiredStars() {
+  for (const a of asteroids) {
+    if (a instanceof ShootingStar && a.expired) {
+      explode(a.x, a.y, 6);
+      a.expired = false;
+    }
+  }
 }
 
 function killShip() {
@@ -399,6 +509,8 @@ function update(dt) {
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
     asteroids.forEach(a => a.update(dt));
+    explodeExpiredStars();
+    asteroids = asteroids.filter(a => !a.dead);
     powerUps.forEach(p => p.update(dt));
     powerUps = powerUps.filter(p => !p.dead);
     if (deadTimer <= 0) { state = 'playing'; ship.reset(); }
@@ -416,6 +528,18 @@ function update(dt) {
   particles.forEach(p => p.update(dt));
   powerUps.forEach(p => p.update(dt));
 
+  // Estrella Fugaz: expiración y aparición por temporizador
+  explodeExpiredStars();
+  starTimer -= dt;
+  if (starTimer <= 0) {
+    if (asteroids.some(a => a instanceof ShootingStar && !a.dead)) {
+      starTimer = 5;
+    } else {
+      spawnShootingStar();
+      starTimer = rand(20, 30);
+    }
+  }
+
   bullets   = bullets.filter(b => !b.dead);
   particles = particles.filter(p => !p.dead);
 
@@ -426,10 +550,11 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += a.points;
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
-        if (!powerUps.some(p => p.type === 'speed') && Math.random() < 0.15) {
+        const guaranteed = a instanceof ShootingStar;
+        if ((guaranteed || Math.random() < 0.15) && !powerUps.some(p => p.type === 'speed')) {
           powerUps.push(new PowerUp(a.x, a.y, 'speed'));
         }
       }
