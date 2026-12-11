@@ -47,5 +47,6 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: aparece aleatoriamente al destruir asteroides; al recogerlo duplica la velocidad de la nave por 5 segundos, con estela/ghost y brillo de velocidad
 - Power-up **Triple Disparo**: aparece aleatoriamente al destruir asteroides; durante 5 segundos la nave dispara 3 balas paralelas por tiro, con brillo magenta e indicador en el HUD
-- Asteroide especial **Estrella Fugaz**: cruza el campo a gran velocidad con estela dorada y desaparece a los 7 segundos; al destruirla otorga 150 puntos y suelta un power-up garantizado (velocidad o triple disparo)
+- Power-up **Escudo**: aparece aleatoriamente al destruir asteroides normales; al recogerlo activa un escudo por 8 segundos (visible como burbuja alrededor de la nave y en el HUD). Absorbe 1 impacto (colisión con asteroide, o proyectil enemigo si se agrega en el futuro), consume el escudo y otorga una breve invencibilidad
+- Asteroide especial **Estrella Fugaz**: cruza el campo a gran velocidad con estela dorada y desaparece a los 7 segundos; al destruirla otorga 150 puntos y suelta un power-up garantizado (velocidad, triple disparo o escudo)
 - Skins de nave seleccionables con `C` (5 estilos), con guardado local en el navegador
