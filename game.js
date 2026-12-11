@@ -214,6 +214,7 @@ class Ship {
     this.shootCooldown = 0;
     this.dead          = false;
     this.speedBoost    = 0;
+    this.shield        = 0;
     this.trail         = [];
     this._trailTimer   = 0;
   }
@@ -223,6 +224,7 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedBoost    > 0) this.speedBoost    -= dt;
+    if (this.shield        > 0) this.shield        -= dt;
 
     const ROT   = 3.5;   // rad/s
     const THRUST = this.speedBoost > 0 ? 520 : 260;  // px/s² (doble con power-up)
@@ -303,6 +305,28 @@ class Ship {
     const boosting = this.speedBoost > 0;
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    // Burbuja de escudo
+    if (this.shield > 0) {
+      const blink = this.shield < 1.5 && Math.floor(this.shield * 10) % 2 === 0;
+      if (!blink) {
+        const pulse = 1 + Math.sin(Date.now() * 0.008) * 0.06;
+        ctx.strokeStyle = 'rgba(125, 255, 154, 0.9)';
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = '#7dff9a';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(125, 255, 154, ${(0.25 + pulse * 0.1).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 10 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
     ctx.rotate(this.angle);
     ctx.strokeStyle = boosting ? '#d8f7ff' : '#fff';
     ctx.lineWidth   = 1.5;
@@ -369,6 +393,11 @@ class Particle {
 }
 
 // ── Power-up ──────────────────────────────────────────────────────────────────
+const POWERUP_TYPES = {
+  speed:  { label: 'V', color: '#7fdcff', glow: '#7fdcff', text: '#c8f4ff' },
+  shield: { label: 'E', color: '#7dff9a', glow: '#7dff9a', text: '#d6ffe0' },
+};
+
 class PowerUp {
   constructor(x, y, type = 'speed') {
     this.x = x;
@@ -388,23 +417,24 @@ class PowerUp {
 
   draw() {
     if (this.ttl < 2 && Math.floor(this.ttl * 10) % 2 === 0) return;
+    const cfg = POWERUP_TYPES[this.type] || POWERUP_TYPES.speed;
     ctx.save();
     ctx.translate(this.x, this.y);
     const pulse = 1 + Math.sin(this.bob) * 0.08;
     ctx.scale(pulse, pulse);
-    ctx.shadowColor = '#7fdcff';
+    ctx.shadowColor = cfg.glow;
     ctx.shadowBlur = 10;
-    ctx.strokeStyle = '#7fdcff';
+    ctx.strokeStyle = cfg.color;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#c8f4ff';
+    ctx.fillStyle = cfg.text;
     ctx.font = 'bold 15px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('V', 0, 1);
+    ctx.fillText(cfg.label, 0, 1);
     ctx.restore();
   }
 }
@@ -554,8 +584,15 @@ function update(dt) {
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
         const guaranteed = a instanceof ShootingStar;
-        if ((guaranteed || Math.random() < 0.15) && !powerUps.some(p => p.type === 'speed')) {
-          powerUps.push(new PowerUp(a.x, a.y, 'speed'));
+        if (guaranteed) {
+          if (!powerUps.some(p => p.type === 'speed')) {
+            powerUps.push(new PowerUp(a.x, a.y, 'speed'));
+          }
+        } else if (Math.random() < 0.18) {
+          const type = Math.random() < 0.5 ? 'shield' : 'speed';
+          if (!powerUps.some(p => p.type === type)) {
+            powerUps.push(new PowerUp(a.x, a.y, type));
+          }
         }
       }
     }
@@ -568,17 +605,32 @@ function update(dt) {
     if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
       if (p.type === 'speed') ship.speedBoost = 5;
+      if (p.type === 'shield') ship.shield = 8;
     }
   }
   powerUps = powerUps.filter(p => !p.dead);
 
-  // Nave vs asteroide
+  // Nave vs asteroide (el escudo absorbe 1 impacto)
   if (ship.invincible <= 0) {
+    const shieldFragments = [];
     for (const a of asteroids) {
-      if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
-        break;
+      if (!a.dead && dist(ship, a) < ship.radius + a.radius * 0.82) {
+        if (ship.shield > 0) {
+          a.dead = true;
+          score += a.points;
+          explode(a.x, a.y, a.size * 5);
+          shieldFragments.push(...a.split());
+          ship.shield = 0;
+          ship.invincible = Math.max(ship.invincible, 0.8);
+          break;
+        } else {
+          killShip();
+          break;
+        }
       }
+    }
+    if (shieldFragments.length > 0) {
+      asteroids = asteroids.filter(a => !a.dead).concat(shieldFragments);
     }
   }
 
@@ -617,11 +669,19 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  let hudY = 48;
   if (ship && ship.speedBoost > 0 && state !== 'gameover') {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7fdcff';
     ctx.font = '14px monospace';
-    ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, 14, 48);
+    ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, 14, hudY);
+    hudY += 20;
+  }
+  if (ship && ship.shield > 0 && state !== 'gameover') {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dff9a';
+    ctx.font = '14px monospace';
+    ctx.fillText(`ESCUDO ${ship.shield.toFixed(1)}s`, 14, hudY);
   }
 }
 
